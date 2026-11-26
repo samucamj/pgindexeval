@@ -1,9 +1,9 @@
-"""Geracao do relatorio em PDF (reportlab).
+"""Geração do relatório em PDF (reportlab).
 
-Recebe o resultado ja calculado (o mesmo dicionario que a interface exibe) e
-monta um PDF com cabecalho, metadados, a sugestao em destaque, a tabela das
-tres metricas por cenario (com o indice recomendado realcado em verde) e o
-aviso de que se trata de uma sugestao de apoio a decisao.
+Recebe o resultado já calculado (o mesmo dicionário que a interface exibe) e
+monta um PDF com cabeçalho, metadados, a sugestão em destaque, a tabela das
+três métricas por cenário (com o índice recomendado realçado em verde) e o
+aviso de que se trata de uma sugestão de apoio à decisão.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
         buf, pagesize=A4,
         leftMargin=18 * mm, rightMargin=18 * mm,
         topMargin=16 * mm, bottomMargin=16 * mm,
-        title="Relatorio pgIndexEval",
+        title="Relatório pgIndexEval",
     )
     ss = getSampleStyleSheet()
     h1 = ParagraphStyle("h1", parent=ss["Title"], fontSize=16, textColor=_AZUL,
@@ -106,8 +106,8 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
         return t
 
     el: list[Any] = []
-    tipo = "Simulacao de carga" if j.get("simulacao") else "Avaliacao de indexacao"
-    el.append(Paragraph(f"pgIndexEval &mdash; {tipo}", h1))
+    tipo = "Simulação de carga" if j.get("simulacao") else "Avaliação de indexação"
+    el.append(Paragraph(f"pgIndexEval - {tipo}", h1))
 
     linhas = j.get("linhas")
     alvo = f"{j.get('tabela','')}.{j.get('coluna','')}"
@@ -122,26 +122,26 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
     rec = next((c for c in j.get("cenarios", []) if c.get("recomendado")), None)
     if rec:
         el.append(Paragraph(
-            f"<b>Sugestao:</b> implementar <b>{rec['nome']}</b> &mdash; menor tempo "
-            f"de consulta ({_fmt(rec['consulta_media_ms'],' ms')}), construcao "
+            f"<b>Sugestão:</b> implementar <b>{rec['nome']}</b>, com o menor tempo "
+            f"de consulta ({_fmt(rec['consulta_media_ms'],' ms')}), construção "
             f"{_fmt(rec['build_medio_s'],' s')}, disco {rec['disco']}. "
-            f"A decisao final deve ponderar, em conjunto, o tempo de consulta, o "
-            f"custo de construcao e o espaco em disco.", sugest))
+            f"A decisão final deve ponderar, em conjunto, o tempo de consulta, o "
+            f"custo de construção e o espaço em disco.", sugest))
 
-    cab = ["Estrategia", "Busca", "Construcao", "Disco", "Consulta", "Plano"]
+    cab = ["Estratégia", "Busca", "Construção", "Disco", "Consulta", "Plano"]
     dados = [cab]
     idx_recomendado = None
     for i, c in enumerate(j.get("cenarios", []), start=1):
         if c.get("situacao") != "viavel":
             dados.append([Paragraph(c["nome"], celula),
                           Paragraph(c.get("busca", ""), celula),
-                          Paragraph("<i>inviavel</i>", celula),
+                          Paragraph("<i>inviável</i>", celula),
                           Paragraph(c.get("erro", "") or "—", celula), "—", "—"])
             continue
         if c.get("recomendado"):
             idx_recomendado = i
         _suf = (" (recomendado)" if c.get("recomendado")
-                else " (semantica)" if c.get("semantica") else "")
+                else " (semântica)" if c.get("semantica") else "")
         dados.append([
             Paragraph(c["nome"] + _suf, celula),
             Paragraph(c.get("busca", ""), celula),
@@ -168,51 +168,51 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
     tabela.setStyle(TableStyle(estilo))
     el.append(tabela)
 
-    # ----------------- Passo a passo das medicoes ----------------- #
-    el.append(Paragraph("Passo a passo das medicoes", secao))
+    # ----------------- Passo a passo das medições ----------------- #
+    el.append(Paragraph("Passo a passo das medições", secao))
     el.append(Paragraph(
-        "Para cada estrategia: construcao do indice (cada repeticao), leitura do "
-        "catalogo (disco), medicao da consulta (com descarte de aquecimento) e "
-        "limpeza. Sobre as repeticoes aplicam-se a media e o desvio-padrao amostral "
-        "(divisao por n&minus;1). As estrategias sao comparadas entre si, sem cenario "
-        "sem indice.", nota))
+        "Para cada estratégia: construção do índice (cada repetição), leitura do "
+        "catálogo (disco), medição da consulta (com descarte de aquecimento) e "
+        "limpeza. Sobre as repetições aplicam-se a média e o desvio-padrão amostral "
+        "(divisão por n&minus;1). As estratégias são comparadas entre si, sem cenário "
+        "sem índice.", nota))
 
     for c in j.get("cenarios", []):
         p = c.get("passos", {}) or {}
         cr = p.get("criar", {}) or {}
         bloco: list[Any] = []
         titulo = c["nome"] + (" (recomendado)" if c.get("recomendado")
-                              else " (semantica)" if c.get("semantica") else "")
+                              else " (semântica)" if c.get("semantica") else "")
         if c.get("situacao") != "viavel":
-            bloco.append(Paragraph(f"{titulo} &mdash; inviavel", estrtit))
+            bloco.append(Paragraph(f"{titulo}: inviável", estrtit))
             if cr.get("ddl"):
-                bloco.append(Paragraph("1. Tentativa de construcao", ettit))
+                bloco.append(Paragraph("1. Tentativa de construção", ettit))
                 bloco.append(_code(cr["ddl"] + ";"))
             bloco.append(Paragraph(
-                "<b>Inviavel:</b> " + _xml(cr.get("erro") or c.get("erro") or
-                "o PostgreSQL recusou a criacao deste indice."), etdesc))
+                "<b>Inviável:</b> " + _xml(cr.get("erro") or c.get("erro") or
+                "o PostgreSQL recusou a criação deste índice."), etdesc))
             el.append(KeepTogether(bloco))
             continue
 
         bloco.append(Paragraph(titulo, estrtit))
         # 1. construcao
         bloco.append(Paragraph(
-            f"1. Construcao do indice &mdash; {cr.get('n', 1)}x (drop + create)", ettit))
+            f"1. Construção do índice: {cr.get('n', 1)}x (drop + create)", ettit))
         bloco.append(Paragraph(
-            "O indice e removido e recriado; cada criacao e cronometrada.", etdesc))
+            "O índice é removido e recriado; cada criação é cronometrada.", etdesc))
         if cr.get("sessao"):
             bloco.append(_code(cr["sessao"] + ";"))
         bloco.append(_code((cr.get("ddl") or "") + ";"))
-        bloco.append(_reps("Repeticao", cr.get("repeticoes_s", []), " s"))
+        bloco.append(_reps("Repetição", cr.get("repeticoes_s", []), " s"))
         bloco.append(Paragraph(
-            f"Media = <b>{_fmt(cr.get('media_s'),' s')}</b> &middot; desvio amostral "
+            f"Média = <b>{_fmt(cr.get('media_s'),' s')}</b> &middot; desvio amostral "
             f"(n&minus;1) = <b>{_fmt(cr.get('desvio_s'),' s')}</b>", stat))
         el.append(KeepTogether(bloco))
 
         # 2. disco
         cat = p.get("catalogo", {}) or {}
-        b2: list[Any] = [Paragraph("2. Espaco em disco (catalogo do PostgreSQL)", ettit),
-                         Paragraph("Tamanho lido direto do catalogo, sem estimativa.", etdesc),
+        b2: list[Any] = [Paragraph("2. Espaço em disco (catálogo do PostgreSQL)", ettit),
+                         Paragraph("Tamanho lido direto do catálogo, sem estimativa.", etdesc),
                          _code(cat.get("sql", "")),
                          Paragraph(f"<b>{cat.get('legivel','—')}</b> "
                                    f"({_br(cat.get('bytes') or 0)} bytes)", etdesc)]
@@ -224,30 +224,30 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
         if prep:
             prep += ";"
         b3: list[Any] = [
-            Paragraph(f"3. Tempo de resposta da consulta &mdash; {q.get('n',0)}x "
+            Paragraph(f"3. Tempo de resposta da consulta: {q.get('n',0)}x "
                       "(medido pelo servidor)", ettit),
-            Paragraph(f"Sessao reiniciada, varredura sequencial desabilitada; "
-                      f"{q.get('aquecimento',0)} execucao(oes) de aquecimento "
+            Paragraph(f"Sessão reiniciada, varredura sequencial desabilitada; "
+                      f"{q.get('aquecimento',0)} execução(ões) de aquecimento "
                       "descartada(s); demais medidas pelo Execution Time do "
                       "EXPLAIN (ANALYZE).", etdesc),
             _code(prep + "\n\n" + (q.get("explain", "") or "") + ";"),
-            _reps("Execucao", q.get("repeticoes_ms", []), " ms"),
-            Paragraph(f"Media = <b>{_fmt(q.get('media_ms'),' ms')}</b> &middot; desvio "
+            _reps("Execução", q.get("repeticoes_ms", []), " ms"),
+            Paragraph(f"Média = <b>{_fmt(q.get('media_ms'),' ms')}</b> &middot; desvio "
                       f"amostral (n&minus;1) = <b>{_fmt(q.get('desvio_ms'),' ms')}</b> "
                       f"&middot; Plano: <b>{_xml(q.get('plano') or '—')}</b>", stat)]
         el.append(KeepTogether(b3))
 
         # 4. exclusao
-        b4: list[Any] = [Paragraph("4. Exclusao e limpeza", ettit),
-                         Paragraph("O indice de teste e removido; nada permanece na base.", etdesc),
+        b4: list[Any] = [Paragraph("4. Exclusão e limpeza", ettit),
+                         Paragraph("O índice de teste é removido; nada permanece na base.", etdesc),
                          _code((cr.get("drop_ddl") or "") + ";")]
         el.append(KeepTogether(b4))
 
     el.append(Spacer(1, 6))
     el.append(Paragraph(
-        "Verde = indice recomendado (menor tempo de consulta). Os valores dependem "
-        "do ambiente de medicao e constituem uma <b>sugestao</b> de apoio a decisao. "
-        "pgIndexEval &middot; Produto Tecnico-Tecnologico &middot; MGTI/UCB.", nota))
+        "Verde = índice recomendado (menor tempo de consulta). Os valores dependem "
+        "do ambiente de medição e constituem uma <b>sugestão</b> de apoio à decisão. "
+        "pgIndexEval &middot; Produto Técnico-Tecnológico &middot; MGTI/UCB.", nota))
 
     doc.build(el)
     return buf.getvalue()

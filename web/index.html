@@ -3,40 +3,59 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>pgIndexEval - Avaliador de Indexacao</title>
+<title>pgIndexEval - Avaliador de Estratégias de Indexação</title>
 <style>
   :root{
-    --azul:#2a4b7c; --azul2:#3a6ea5; --verde:#1b7f3b; --verde-bg:#e6f4ea;
-    --cinza:#5b6472; --borda:#d8dde5; --fundo:#f4f6f9; --texto:#1b2430;
+    --azul:#2a4b7c; --azul2:#3a6ea5; --azul3:#eef3f9;
+    --verde:#1b7f3b; --verde-bg:#e6f4ea;
+    --cinza:#5b6472; --borda:#e1e6ee; --fundo:#f5f7fa; --texto:#1b2430;
     --amarelo-bg:#fff6e0; --amarelo-bd:#e6c766;
+    --sombra:0 1px 2px rgba(16,24,40,.04), 0 2px 6px rgba(16,24,40,.06);
+    --foco:0 0 0 3px rgba(58,110,165,.20);
   }
   *{box-sizing:border-box}
   body{margin:0;font-family:"Segoe UI",Arial,sans-serif;color:var(--texto);
        background:var(--fundo);font-size:15px;line-height:1.45}
-  header{background:var(--azul);color:#fff;padding:16px 24px}
-  header h1{margin:0;font-size:20px}
-  header p{margin:4px 0 0;opacity:.85;font-size:13px}
+  header{background:linear-gradient(135deg,#27477a,#3a6ea5);color:#fff;
+       padding:18px 24px;box-shadow:var(--sombra)}
+  header h1{margin:0;font-size:20px;font-weight:700;letter-spacing:.2px}
+  header p{margin:5px 0 0;opacity:.9;font-size:13px}
   main{max-width:1000px;margin:0 auto;padding:20px 24px 60px}
-  .tabs{display:flex;gap:8px;margin:16px 0}
-  .tabs button{border:1px solid var(--borda);background:#fff;padding:8px 16px;
-       border-radius:8px 8px 0 0;cursor:pointer;font-size:14px}
+  .tabs{display:flex;gap:8px;margin:18px 0}
+  .tabs button{border:1px solid var(--borda);background:#fff;padding:9px 18px;
+       border-radius:10px;cursor:pointer;font-size:14px;color:var(--cinza);
+       font-weight:600;transition:all .15s;box-shadow:var(--sombra)}
+  .tabs button:hover{background:var(--azul3);color:var(--azul)}
   .tabs button.ativo{background:var(--azul2);color:#fff;border-color:var(--azul2)}
-  .card{background:#fff;border:1px solid var(--borda);border-radius:10px;
-       padding:18px 20px;margin-bottom:18px}
-  .card h2{margin:0 0 12px;font-size:16px;color:var(--azul)}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
-  label{display:block;font-size:12px;color:var(--cinza);margin-bottom:4px}
-  input,select{width:100%;padding:8px;border:1px solid var(--borda);
-       border-radius:6px;font-size:14px;background:#fff}
-  .chks{display:flex;flex-wrap:wrap;gap:14px;margin-top:6px}
-  .chks label{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--texto)}
+  .card{background:#fff;border:1px solid var(--borda);border-radius:14px;
+       padding:20px 22px;margin-bottom:18px;box-shadow:var(--sombra)}
+  .card h2{margin:0 0 14px;font-size:16px;color:var(--azul);
+       display:flex;align-items:center;gap:8px}
+  .card h2::before{content:"";width:4px;height:17px;border-radius:3px;
+       background:var(--azul2);display:inline-block}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+  .grid>div{display:flex;flex-direction:column;min-width:0}
+  label{display:block;font-size:12px;color:var(--cinza);margin-bottom:5px;
+       font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  input,select{width:100%;padding:9px 10px;border:1px solid var(--borda);
+       border-radius:8px;font-size:14px;background:#fff;color:var(--texto);
+       transition:border-color .15s, box-shadow .15s}
+  input:hover,select:hover{border-color:#c4ccd8}
+  input:focus,select:focus{outline:none;border-color:var(--azul2);box-shadow:var(--foco)}
+  .ajuda{font-size:12px;color:var(--cinza);margin-top:5px;line-height:1.35}
+  .chks{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px}
+  .chks label{display:flex;align-items:center;gap:6px;font-size:14px;
+       color:var(--texto);white-space:normal;font-weight:400;cursor:pointer}
   .chks input{width:auto}
-  button.acao{background:var(--verde);color:#fff;border:none;padding:10px 18px;
-       border-radius:8px;font-size:15px;cursor:pointer;margin-top:4px}
-  button.acao:disabled{background:#9bb0a3;cursor:not-allowed}
+  button.acao{background:var(--verde);color:#fff;border:none;padding:11px 20px;
+       border-radius:9px;font-size:15px;cursor:pointer;margin-top:4px;
+       font-weight:600;box-shadow:var(--sombra);transition:filter .15s}
+  button.acao:hover{filter:brightness(1.07)}
+  button.acao:disabled{background:#9bb0a3;cursor:not-allowed;filter:none}
   button.sec{background:#fff;color:var(--azul2);border:1px solid var(--azul2)}
+  button.sec:hover{background:var(--azul3)}
   .aviso{background:var(--amarelo-bg);border:1px solid var(--amarelo-bd);
-       border-radius:8px;padding:10px 14px;font-size:13px;margin-bottom:14px}
+       border-radius:10px;padding:11px 14px;font-size:13px;margin-bottom:14px}
   table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
   th,td{border:1px solid var(--borda);padding:8px 10px;text-align:right}
   th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
@@ -49,16 +68,16 @@
   .msg{font-size:13px;color:var(--cinza);margin-top:10px;white-space:pre-wrap}
   .spin{display:none;font-size:13px;color:var(--azul2);margin-top:10px}
   .oculto{display:none}
-  footer{font-size:12px;color:var(--cinza);text-align:center;padding:10px}
+  footer{font-size:12px;color:var(--cinza);text-align:center;padding:14px}
 
   /* --- passo a passo didatico --- */
   h3.secao{margin:22px 0 4px;font-size:15px;color:var(--azul)}
   .legenda{font-size:13px;color:var(--cinza);margin:0 0 12px}
-  .como{background:#eef2f7;border:1px solid var(--borda);border-radius:8px;
-       padding:10px 14px;font-size:13px;margin-bottom:14px}
+  .como{background:#eef2f7;border:1px solid var(--borda);border-radius:10px;
+       padding:11px 14px;font-size:13px;margin-bottom:14px}
   .como b{color:var(--azul)}
-  details.estr{border:1px solid var(--borda);border-radius:10px;margin-bottom:14px;
-       background:#fff;overflow:hidden}
+  details.estr{border:1px solid var(--borda);border-radius:12px;margin-bottom:14px;
+       background:#fff;overflow:hidden;box-shadow:var(--sombra)}
   details.estr>summary{cursor:pointer;list-style:none;padding:12px 16px;
        font-size:15px;font-weight:600;color:var(--azul);background:#f7f9fc;
        border-bottom:1px solid var(--borda);display:flex;align-items:center;gap:8px}
@@ -76,7 +95,7 @@
   .et-corpo{flex:1;min-width:0}
   .et-tit{font-weight:600;font-size:14px;margin-bottom:2px}
   .et-desc{font-size:13px;color:var(--cinza);margin-bottom:8px}
-  pre.sql{background:#1e2733;color:#e6edf3;border-radius:7px;padding:10px 12px;
+  pre.sql{background:#1e2733;color:#e6edf3;border-radius:8px;padding:10px 12px;
        font-family:Consolas,"Courier New",monospace;font-size:12.5px;line-height:1.5;
        overflow-x:auto;margin:0 0 8px;white-space:pre-wrap;word-break:break-word}
   pre.sql .cmt{color:#7fa7c7}
@@ -84,7 +103,7 @@
   table.mini th,table.mini td{padding:4px 12px;font-size:13px}
   table.mini th{background:#f0f3f8}
   .statline{font-size:13px;background:var(--verde-bg);border:1px solid #bfe3cc;
-       border-radius:6px;padding:7px 10px;display:inline-block}
+       border-radius:8px;padding:7px 10px;display:inline-block}
   .statline b{color:var(--verde)}
   .catbox{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
   .catnum{font-size:22px;font-weight:700;color:var(--azul)}
@@ -93,9 +112,9 @@
   @media print{
     header,.tabs,.card.controle,button,.spin{display:none!important}
     body{background:#fff}
-    .card{border:none;padding:0}
+    .card{border:none;padding:0;box-shadow:none}
     main{max-width:none}
-    details.estr{border:1px solid #ccc}
+    details.estr{border:1px solid #ccc;box-shadow:none}
     details.estr>summary{background:#f0f0f0}
     pre.sql{background:#f4f4f4;color:#111;border:1px solid #ccc}
     details.estr:not([open])>*:not(summary){display:block!important}
@@ -104,26 +123,26 @@
 </head>
 <body>
 <header>
-  <h1>pgIndexEval &mdash; Avaliador de Estrategias de Indexacao (PostgreSQL)</h1>
-  <p>Produto Tecnico-Tecnologico &middot; MGTI/UCB &middot; os resultados sao uma <b>sugestao</b> de apoio a decisao.</p>
+  <h1>pgIndexEval - Avaliador de Estratégias de Indexação (PostgreSQL)</h1>
+  <p>Produto Técnico-Tecnológico · MGTI/UCB · os resultados são uma <b>sugestão</b> de apoio à decisão.</p>
 </header>
 
 <main>
   <div class="tabs">
-    <button id="tab-aval" class="ativo" onclick="trocarAba('aval')">Avaliacao</button>
-    <button id="tab-sim" onclick="trocarAba('sim')">Simulacao de carga</button>
+    <button id="tab-aval" class="ativo" onclick="trocarAba('aval')">Avaliação</button>
+    <button id="tab-sim" onclick="trocarAba('sim')">Simulação de carga</button>
   </div>
 
   <!-- Conexao -->
   <div class="card controle">
-    <h2>1. Conexao</h2>
+    <h2>1. Conexão</h2>
     <div class="grid">
       <div><label>Host</label><input id="host" value="127.0.0.1"></div>
       <div><label>Porta</label><input id="port" value="5432"></div>
-      <div><label>Usuario</label><input id="user" value="postgres"></div>
+      <div><label>Usuário</label><input id="user" value="postgres"></div>
       <div><label>Senha</label><input id="password" type="password" value="" placeholder="senha do PostgreSQL"></div>
     </div>
-    <div style="margin-top:12px">
+    <div style="margin-top:14px">
       <button class="acao sec" onclick="conectar()">Conectar e listar bancos</button>
       <span id="versao" class="msg"></span>
     </div>
@@ -133,43 +152,43 @@
   <div class="card controle">
     <h2>2. Base, tabela e coluna</h2>
     <div class="grid">
-      <div><label>Banco de dados (versao do servidor acima)</label>
-        <select id="dbname" onchange="carregarTabelas()"><option>—</option></select></div>
+      <div><label>Banco de dados</label>
+        <select id="dbname" onchange="carregarTabelas()"><option>conecte-se primeiro</option></select></div>
       <div><label>Tabela</label>
-        <select id="tabela" onchange="carregarColunas()"><option>—</option></select></div>
-      <div><label>Coluna com o texto</label>
-        <select id="coluna"><option>—</option></select></div>
-      <div><label>Termo de busca (exemplo)</label>
+        <select id="tabela" onchange="carregarColunas()"><option>selecione o banco</option></select></div>
+      <div><label>Coluna de texto</label>
+        <select id="coluna"><option>selecione a tabela</option></select></div>
+      <div><label>Termo de busca</label>
         <input id="termo" value="habeas corpus"></div>
-      <div><label>Coluna vetorial (embedding, p/ IVFFlat)</label>
-        <select id="coluna_vetor"><option value="">— (sem vetor)</option></select></div>
-      <div><label>Coluna tsvector (FTS materializado)</label>
-        <select id="coluna_tsv"><option value="">— (recalcular a cada build)</option></select>
-        <div class="msg">Coluna gerada STORED: o FTS indexa o tsvector pronto (igual a dissertacao).</div></div>
+      <div><label title="coluna de embedding usada na busca vetorial IVFFlat">Coluna vetorial</label>
+        <select id="coluna_vetor"><option value="">nenhuma</option></select></div>
+      <div><label title="coluna tsvector materializada para o Full Text Search">Coluna tsvector</label>
+        <select id="coluna_tsv"><option value="">recalcular sempre</option></select>
+        <div class="ajuda">Coluna gerada STORED: o FTS indexa o tsvector pronto, sem recalcular a cada construção.</div></div>
     </div>
-    <div style="margin-top:12px">
-      <label>Estrategias de indexacao a avaliar</label>
+    <div style="margin-top:14px">
+      <label>Estratégias de indexação a avaliar</label>
       <div class="chks">
         <label><input type="checkbox" class="estr" value="fts_gin" checked> FTS GIN</label>
         <label><input type="checkbox" class="estr" value="fts_gist" checked> FTS GiST</label>
         <label><input type="checkbox" class="estr" value="trgm_gin"> Trigrama GIN <span class="msg">(lento)</span></label>
         <label><input type="checkbox" class="estr" value="trgm_gist"> Trigrama GiST</label>
-        <label><input type="checkbox" class="estr" value="ivfflat"> Vetorial IVFFlat <span class="msg">(semantica)</span></label>
+        <label><input type="checkbox" class="estr" value="ivfflat"> Vetorial IVFFlat <span class="msg">(semântica)</span></label>
       </div>
     </div>
-    <div class="grid" style="margin-top:12px">
-      <div><label>Repeticoes de construcao</label><input id="reps_build" value="3"></div>
-      <div><label>Repeticoes de consulta</label><input id="reps_consulta" value="10"></div>
+    <div class="grid" style="margin-top:14px">
+      <div><label>Repetições de construção</label><input id="reps_build" value="3"></div>
+      <div><label>Repetições de consulta</label><input id="reps_consulta" value="10"></div>
     </div>
   </div>
 
   <!-- Aba Avaliacao -->
   <div id="aba-aval">
     <div class="card controle">
-      <h2>3. Executar avaliacao</h2>
-      <div class="aviso">A ferramenta <b>cria e remove indices</b> (ciclo: criar &rarr; medir &rarr; relatorio &rarr; excluir e limpar). Use sempre uma <b>copia de testes</b>, nunca o banco de producao.</div>
-      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="confirma" style="width:auto"> Confirmo que este e um banco de testes/copia.</label>
-      <button class="acao" id="btn-aval" onclick="avaliar()" style="margin-top:12px">Executar avaliacao</button>
+      <h2>3. Executar avaliação</h2>
+      <div class="aviso">A ferramenta <b>cria e remove índices</b> (ciclo: criar &rarr; medir &rarr; relatório &rarr; excluir e limpar). Use sempre uma <b>cópia de testes</b>, nunca o banco de produção.</div>
+      <label style="display:flex;gap:8px;align-items:center;white-space:normal;font-weight:400"><input type="checkbox" id="confirma" style="width:auto"> Confirmo que este é um banco de testes ou cópia.</label>
+      <button class="acao" id="btn-aval" onclick="avaliar()" style="margin-top:14px">Executar avaliação</button>
       <div class="spin" id="spin-aval">Executando no servidor... isso pode levar de segundos a minutos.</div>
     </div>
     <div class="card oculto" id="res-aval"></div>
@@ -179,25 +198,25 @@
   <div id="aba-sim" class="oculto">
     <div class="card controle">
       <h2>3. Simular aumento de carga</h2>
-      <div class="aviso">Cria uma tabela temporaria apenas com a coluna de texto, replicada pelo multiplicador, roda os cenarios e <b>projeta</b> o comportamento. A tabela temporaria e removida ao final. Rotulado como <b>simulacao</b>.</div>
+      <div class="aviso">Cria uma tabela temporária apenas com a coluna de texto, replicada pelo multiplicador, roda os cenários e <b>projeta</b> o comportamento. A tabela temporária é removida ao final. Rotulado como <b>simulação</b>.</div>
       <div class="grid">
         <div><label>Multiplicador (crescimento)</label>
           <select id="multiplicador"><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
         <div><label>Linhas-base (0 = todas)</label><input id="linhas_base" value="20000"></div>
       </div>
-      <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="confirma-sim" style="width:auto"> Confirmo que este e um banco de testes/copia.</label>
-      <button class="acao" id="btn-sim" onclick="simular()" style="margin-top:12px">Executar simulacao</button>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:12px;white-space:normal;font-weight:400"><input type="checkbox" id="confirma-sim" style="width:auto"> Confirmo que este é um banco de testes ou cópia.</label>
+      <button class="acao" id="btn-sim" onclick="simular()" style="margin-top:14px">Executar simulação</button>
       <div class="spin" id="spin-sim">Preparando dados e executando...</div>
     </div>
     <div class="card oculto" id="res-sim"></div>
   </div>
 
   <div class="card controle" style="text-align:center">
-    <button class="acao sec" onclick="encerrar()" style="border-color:#b23b3b;color:#b23b3b">Encerrar aplicacao</button>
+    <button class="acao sec" onclick="encerrar()" style="border-color:#b23b3b;color:#b23b3b">Encerrar aplicação</button>
     <div class="msg">Desliga o servidor local. Para abrir de novo, execute <b>run_web.bat</b>.</div>
   </div>
 
-  <footer>pgIndexEval &middot; os valores dependem do ambiente de medicao e servem como <b>sugestao</b> de apoio a decisao.</footer>
+  <footer>pgIndexEval · os valores dependem do ambiente de medição e servem como <b>sugestão</b> de apoio à decisão.</footer>
 </main>
 
 <script>
@@ -252,14 +271,14 @@ async function carregarColunas(){
        o.textContent=c.coluna+(c.textual?" [texto]":" ("+c.tipo+")");o.dataset.txt=c.textual;sel.appendChild(o)});
     const txt=[...sel.options].find(o=>o.dataset.txt=="true"); if(txt) sel.value=txt.value;
     // coluna vetorial (embedding) para o IVFFlat
-    const selv=$("coluna_vetor"); selv.innerHTML='<option value="">— (sem vetor)</option>';
+    const selv=$("coluna_vetor"); selv.innerHTML='<option value="">nenhuma</option>';
     j.colunas.filter(c=>c.vetorial).forEach(c=>{const o=document.createElement("option");
        o.value=c.coluna;o.textContent=c.coluna+" [vetor]";selv.appendChild(o)});
     const emb=j.colunas.find(c=>c.vetorial && /embed|vec/i.test(c.coluna))
            || j.colunas.find(c=>c.vetorial);
     if(emb) selv.value=emb.coluna;
-    // coluna tsvector materializada (FTS fiel a dissertacao)
-    const selt=$("coluna_tsv"); selt.innerHTML='<option value="">— (recalcular a cada build)</option>';
+    // coluna tsvector materializada
+    const selt=$("coluna_tsv"); selt.innerHTML='<option value="">recalcular sempre</option>';
     j.colunas.filter(c=>c.tsvector).forEach(c=>{const o=document.createElement("option");
        o.value=c.coluna;o.textContent=c.coluna+" [tsvector]";selt.appendChild(o)});
     const tsv=j.colunas.find(c=>c.tsvector && /tsv|busca|fts/i.test(c.coluna))
@@ -292,102 +311,102 @@ function passosBloco(c){
   const inviavel=c.situacao!="viavel";
   // Etapa 1 - criar
   let et1=`<div class="etapa"><div class="et-num">1</div><div class="et-corpo">
-    <div class="et-tit">Construcao do indice &mdash; ${cr.n||1}x (drop + create, tempo de parede)</div>
-    <div class="et-desc">O indice e removido e recriado ${cr.n||1} vez(es); cada criacao e cronometrada.</div>
-    ${cr.sessao?`<pre class="sql">${sqlFmt(cr.sessao+";  -- ajuste de sessao, acelera o build")}</pre>`:""}
+    <div class="et-tit">Construção do índice: ${cr.n||1}x (drop + create, tempo de parede)</div>
+    <div class="et-desc">O índice é removido e recriado ${cr.n||1} vez(es); cada criação é cronometrada.</div>
+    ${cr.sessao?`<pre class="sql">${sqlFmt(cr.sessao+";  -- ajuste de sessão, acelera a construção")}</pre>`:""}
     <pre class="sql">${sqlFmt((cr.ddl||"")+";")}</pre>`;
   if(inviavel){
-    et1+=`<div class="aviso" style="margin:0"><b>Inviavel:</b> ${esc(cr.erro||"o PostgreSQL recusou a criacao deste indice.")}
-      Registrado como inviavel, sem interromper as demais estrategias.</div></div></div>`;
-    return `<details class="estr"><summary>${c.nome} <span class="tag ruim">inviavel</span></summary>
+    et1+=`<div class="aviso" style="margin:0"><b>Inviável:</b> ${esc(cr.erro||"o PostgreSQL recusou a criação deste índice.")}
+      Registrado como inviável, sem interromper as demais estratégias.</div></div></div>`;
+    return `<details class="estr"><summary>${c.nome} <span class="tag ruim">inviável</span></summary>
       <div class="etapas">${et1}</div></details>`;
   }
-  et1+=miniTabela("Repeticao",cr.repeticoes_s||[]," s")+
-    `<div class="statline">Media = <b>${fmt(cr.media_s," s")}</b> &nbsp;&middot;&nbsp; desvio-padrao amostral (n&minus;1) = <b>${fmt(cr.desvio_s," s")}</b></div>
+  et1+=miniTabela("Repetição",cr.repeticoes_s||[]," s")+
+    `<div class="statline">Média = <b>${fmt(cr.media_s," s")}</b> &nbsp;·&nbsp; desvio-padrão amostral (n−1) = <b>${fmt(cr.desvio_s," s")}</b></div>
     </div></div>`;
   // Etapa 2 - catalogo / disco
   const cat=p.catalogo||{};
   const et2=`<div class="etapa"><div class="et-num">2</div><div class="et-corpo">
-    <div class="et-tit">Espaco em disco &mdash; lido do catalogo do PostgreSQL</div>
-    <div class="et-desc">O tamanho e lido diretamente do catalogo, sem estimativa.</div>
+    <div class="et-tit">Espaço em disco, lido do catálogo do PostgreSQL</div>
+    <div class="et-desc">O tamanho é lido diretamente do catálogo, sem estimativa.</div>
     <pre class="sql">${sqlFmt(cat.sql||"")}</pre>
     <div class="catbox"><span class="catnum">${cat.legivel||"—"}</span>
-      <span class="msg">= ${fmt(cat.bytes)} bytes &middot; equivalente a <code>${esc(cat.sql_legivel||"")}</code></span></div>
+      <span class="msg">= ${fmt(cat.bytes)} bytes · equivalente a <code>${esc(cat.sql_legivel||"")}</code></span></div>
     </div></div>`;
   // Etapa 3 - consulta
   const q=p.consulta||{};
   const prep=(q.preparacao||[]).map(s=>s+";").join("\n");
   const et3=`<div class="etapa"><div class="et-num">3</div><div class="et-corpo">
-    <div class="et-tit">Tempo de resposta da consulta &mdash; ${q.n||0}x, medido pelo servidor</div>
-    <div class="et-desc">A sessao e reiniciada e a varredura sequencial e desabilitada para forcar o indice.
-      Descarta-se ${q.aquecimento||0} execucao(oes) de aquecimento; as demais sao medidas pelo
+    <div class="et-tit">Tempo de resposta da consulta: ${q.n||0}x, medido pelo servidor</div>
+    <div class="et-desc">A sessão é reiniciada e a varredura sequencial é desabilitada para forçar o índice.
+      Descarta-se ${q.aquecimento||0} execução(ões) de aquecimento; as demais são medidas pelo
       <b>Execution Time</b> do EXPLAIN (ANALYZE).</div>
     <pre class="sql">${sqlFmt(prep+"\n\n"+(q.explain||"")+";")}</pre>`+
-    miniTabela("Execucao",q.repeticoes_ms||[]," ms")+
-    `<div class="statline">Media = <b>${fmt(q.media_ms," ms")}</b> &nbsp;&middot;&nbsp; desvio-padrao amostral (n&minus;1) = <b>${fmt(q.desvio_ms," ms")}</b>
-      &nbsp;&middot;&nbsp; Plano observado: <span class="plano">${esc(q.plano||"—")}</span></div>
+    miniTabela("Execução",q.repeticoes_ms||[]," ms")+
+    `<div class="statline">Média = <b>${fmt(q.media_ms," ms")}</b> &nbsp;·&nbsp; desvio-padrão amostral (n−1) = <b>${fmt(q.desvio_ms," ms")}</b>
+      &nbsp;·&nbsp; Plano observado: <span class="plano">${esc(q.plano||"—")}</span></div>
     </div></div>`;
   // Etapa 4 - excluir
   const et4=`<div class="etapa"><div class="et-num limp">4</div><div class="et-corpo">
-    <div class="et-tit">Exclusao e limpeza</div>
-    <div class="et-desc">Ao final, o indice de teste e removido; nenhum objeto permanece na base.</div>
+    <div class="et-tit">Exclusão e limpeza</div>
+    <div class="et-desc">Ao final, o índice de teste é removido; nenhum objeto permanece na base.</div>
     <pre class="sql">${sqlFmt((cr.drop_ddl||"")+";")}</pre>
     </div></div>`;
   const tag=c.recomendado?'<span class="tag">recomendado</span>'
-           :(c.semantica?'<span class="tag sem">semantica</span>':'');
+           :(c.semantica?'<span class="tag sem">semântica</span>':'');
   return `<details class="estr" open><summary class="${c.recomendado?'rec':''}">${c.nome} ${tag}</summary>
     <div class="etapas">${et1}${et2}${et3}${et4}</div></details>`;
 }
 function passosSecao(j){
   if(!j.cenarios||!j.cenarios.length) return "";
-  return `<h3 class="secao">Passo a passo das medicoes</h3>
-    <p class="legenda">Para cada estrategia: construcao do indice (com cada repeticao), leitura do
-      catalogo (disco), medicao da consulta (com descarte de aquecimento) e limpeza.</p>
-    <div class="como"><b>Como lemos os numeros:</b> cada metrica e repetida; sobre as repeticoes
-      aplica-se a <b>media</b> e o <b>desvio-padrao amostral</b>, com divisao por <b>n&minus;1</b>
-      (as repeticoes sao uma amostra das execucoes possiveis). Nao ha cenario "sem indice": as
-      estrategias sao comparadas entre si, e a de menor tempo de consulta e sugerida em verde.</div>
+  return `<h3 class="secao">Passo a passo das medições</h3>
+    <p class="legenda">Para cada estratégia: construção do índice (com cada repetição), leitura do
+      catálogo (disco), medição da consulta (com descarte de aquecimento) e limpeza.</p>
+    <div class="como"><b>Como lemos os números:</b> cada métrica é repetida; sobre as repetições
+      aplica-se a <b>média</b> e o <b>desvio-padrão amostral</b>, com divisão por <b>n−1</b>
+      (as repetições são uma amostra das execuções possíveis). Não há cenário "sem índice": as
+      estratégias são comparadas entre si, e a de menor tempo de consulta é sugerida em verde.</div>
     ${j.cenarios.map(passosBloco).join("")}`;
 }
 function tabelaResultados(j){
   const linhas=j.cenarios.map(c=>{
     if(c.situacao!="viavel"){
-      return `<tr><td>${c.nome}<span class="tag ruim">inviavel</span></td><td>${c.busca}</td>
-        <td colspan="4" style="text-align:left">${c.erro||"nao foi possivel construir o indice"}</td></tr>`;
+      return `<tr><td>${c.nome}<span class="tag ruim">inviável</span></td><td>${c.busca}</td>
+        <td colspan="4" style="text-align:left">${c.erro||"não foi possível construir o índice"}</td></tr>`;
     }
     const tag=c.recomendado?'<span class="tag">recomendado</span>'
-             :(c.semantica?'<span class="tag sem">semantica</span>':'');
+             :(c.semantica?'<span class="tag sem">semântica</span>':'');
     return `<tr class="${c.recomendado?'melhor':''}">
       <td>${c.nome}${tag}</td><td>${c.busca}</td>
       <td>${fmt(c.build_medio_s," s")}</td><td>${c.disco||"—"}</td>
       <td>${fmt(c.consulta_media_ms," ms")}</td><td>${c.plano||"—"}</td></tr>`;
   }).join("");
   const temSem=j.cenarios.some(c=>c.semantica && c.situacao=="viavel");
-  const notaSem=temSem?`<div class="msg">A linha <b>semantica</b> (IVFFlat / vetor) responde a outra
-     pergunta e <b>nao</b> e comparada com as de texto no destaque em verde.</div>`:"";
+  const notaSem=temSem?`<div class="msg">A linha <b>semântica</b> (IVFFlat / vetor) responde a outra
+     pergunta e <b>não</b> é comparada com as de texto no destaque em verde.</div>`:"";
   const rec=j.cenarios.find(c=>c.recomendado);
   const titulo=j.simulacao
-    ? `Simulacao &mdash; ${j.tabela}.${j.coluna} (x${j.multiplicador} &rarr; ${j.linhas.toLocaleString("pt-BR")} linhas)`
-    : `Avaliacao &mdash; ${j.tabela}.${j.coluna} (${j.linhas.toLocaleString("pt-BR")} linhas)`;
+    ? `Simulação: ${j.tabela}.${j.coluna} (x${j.multiplicador} &rarr; ${j.linhas.toLocaleString("pt-BR")} linhas)`
+    : `Avaliação: ${j.tabela}.${j.coluna} (${j.linhas.toLocaleString("pt-BR")} linhas)`;
   const sugestao=rec
     ? `<div class="aviso" style="background:var(--verde-bg);border-color:var(--verde)">
-         <b>Sugestao:</b> implementar <b>${rec.nome}</b> &mdash; menor tempo de consulta
-         (${fmt(rec.consulta_media_ms," ms")}), construcao ${fmt(rec.build_medio_s," s")}, disco ${rec.disco}.
-         Decisao final deve ponderar consulta, construcao e espaco em disco.</div>`
-    : `<div class="aviso">Nenhuma estrategia viavel para destacar.</div>`;
+         <b>Sugestão:</b> implementar <b>${rec.nome}</b>, com o menor tempo de consulta
+         (${fmt(rec.consulta_media_ms," ms")}), construção ${fmt(rec.build_medio_s," s")}, disco ${rec.disco}.
+         A decisão final deve ponderar consulta, construção e espaço em disco.</div>`
+    : `<div class="aviso">Nenhuma estratégia viável para destacar.</div>`;
   return `<h2>${titulo}</h2>
-    <div class="msg">Servidor: ${j.versao} &middot; termo: "${j.termo}" &middot; ${j.simulacao?"dados simulados":"dados reais"}</div>
+    <div class="msg">Servidor: ${j.versao} · termo: "${j.termo}" · ${j.simulacao?"dados simulados":"dados reais"}</div>
     ${sugestao}
-    <table><thead><tr><th>Estrategia</th><th>Busca</th><th>Construcao</th>
+    <table><thead><tr><th>Estratégia</th><th>Busca</th><th>Construção</th>
       <th>Disco</th><th>Consulta</th><th>Plano</th></tr></thead><tbody>${linhas}</tbody></table>
-    <div class="msg">Verde = indice recomendado. Os valores dependem do ambiente e constituem uma <b>sugestao</b>.</div>
+    <div class="msg">Verde = índice recomendado. Os valores dependem do ambiente e constituem uma <b>sugestão</b>.</div>
     ${notaSem}
     ${passosSecao(j)}
-    <button class="acao sec" onclick="baixarPdf()" style="margin-top:14px">Exportar relatorio em PDF</button>`;
+    <button class="acao sec" onclick="baixarPdf()" style="margin-top:14px">Exportar relatório em PDF</button>`;
 }
 async function avaliar(){
-  if(!$("confirma").checked){alert("Marque a confirmacao de banco de testes/copia.");return;}
-  if(estrategias().length==0){alert("Selecione ao menos uma estrategia.");return;}
+  if(!$("confirma").checked){alert("Marque a confirmação de banco de testes ou cópia.");return;}
+  if(estrategias().length==0){alert("Selecione ao menos uma estratégia.");return;}
   if(estrategias().includes("ivfflat") && !$("coluna_vetor").value){
     alert("Para a busca vetorial IVFFlat, selecione a coluna vetorial (embedding).");return;}
   $("btn-aval").disabled=true; $("spin-aval").style.display="block"; $("res-aval").classList.add("oculto");
@@ -399,7 +418,7 @@ async function avaliar(){
   finally{ $("btn-aval").disabled=false; $("spin-aval").style.display="none"; }
 }
 async function baixarPdf(){
-  if(!window.ultimo){alert("Execute uma avaliacao antes de exportar.");return;}
+  if(!window.ultimo){alert("Execute uma avaliação antes de exportar.");return;}
   try{
     const r=await fetch("/api/pdf",{method:"POST",headers:{"Content-Type":"application/json"},
          body:JSON.stringify(window.ultimo)});
@@ -412,15 +431,15 @@ async function baixarPdf(){
   }catch(e){alert("PDF: "+e.message);}
 }
 async function encerrar(){
-  if(!confirm("Encerrar a aplicacao? O servidor local sera desligado.")) return;
+  if(!confirm("Encerrar a aplicação? O servidor local será desligado.")) return;
   try{ await fetch("/api/encerrar",{method:"POST"}); }catch(e){}
   document.body.innerHTML='<div style="padding:48px;font-family:Segoe UI,Arial,sans-serif;'+
-    'color:#1b2430"><h2>Aplicacao encerrada.</h2><p>O servidor local foi desligado. '+
+    'color:#1b2430"><h2>Aplicação encerrada.</h2><p>O servidor local foi desligado. '+
     'Pode fechar esta aba. Para abrir de novo, execute <b>run_web.bat</b>.</p></div>';
 }
 async function simular(){
-  if(!$("confirma-sim").checked){alert("Marque a confirmacao de banco de testes/copia.");return;}
-  if(estrategias().length==0){alert("Selecione ao menos uma estrategia.");return;}
+  if(!$("confirma-sim").checked){alert("Marque a confirmação de banco de testes ou cópia.");return;}
+  if(estrategias().length==0){alert("Selecione ao menos uma estratégia.");return;}
   $("btn-sim").disabled=true; $("spin-sim").style.display="block"; $("res-sim").classList.add("oculto");
   try{
     const p=parametros(); p.multiplicador=$("multiplicador").value; p.linhas_base=$("linhas_base").value;
