@@ -18,7 +18,7 @@ import psycopg
 
 from . import config, db, scenarios
 from .modelo import INVIAVEL, ResultadoCenario, ResultadoIndice
-from .runner import medir_consulta
+from .runner import medir_consulta, medir_total
 from .scenarios import medir_build
 
 # Catalogo de estrategias de indexacao de texto oferecidas ao gestor.
@@ -161,6 +161,17 @@ def construir_cenarios(
     consulta_ilike = (
         f"SELECT ctid FROM {t} WHERE {c} ILIKE '%{termo_sql}%' LIMIT 20"
     )
+    # Recuperacao completa (secao 5.2): count(*) de TODOS os correspondentes,
+    # sem LIMIT. Mostra a inversao GIN x GiST -- no top-20 o GiST vence pela
+    # parada antecipada; aqui o GIN vence por montar o conjunto de candidatos
+    # com mais eficiencia (ambos lidos por Bitmap Heap Scan).
+    consulta_fts_total = (
+        f"SELECT count(*) FROM {t} "
+        f"WHERE {expr_fts} @@ plainto_tsquery('portuguese', '{termo_sql}')"
+    )
+    consulta_ilike_total = (
+        f"SELECT count(*) FROM {t} WHERE {c} ILIKE '%{termo_sql}%'"
+    )
     defs = {
         # Forcamento de plano por cenario (como em comandos_4_4.sql da
         # dissertacao): sem isso, havendo outro indice de texto na coluna
@@ -173,23 +184,27 @@ def construir_cenarios(
             indices=[config.Indice("pie_eval_fts_gin",
                      f"CREATE INDEX pie_eval_fts_gin ON {t} USING gin ({expr_fts})")],
             consulta=consulta_fts,
-            preparacao=["SET enable_indexscan = off"]),
+            preparacao=["SET enable_indexscan = off"],
+            consulta_total=consulta_fts_total),
         "fts_gist": config.Cenario(
             id="fts_gist", nome="FTS GiST", busca="Full-Text Search",
             indices=[config.Indice("pie_eval_fts_gist",
                      f"CREATE INDEX pie_eval_fts_gist ON {t} USING gist ({expr_fts})")],
             consulta=consulta_fts,
-            preparacao=["SET enable_bitmapscan = off"]),
+            preparacao=["SET enable_bitmapscan = off"],
+            consulta_total=consulta_fts_total),
         "trgm_gin": config.Cenario(
             id="trgm_gin", nome="Trigrama GIN", busca="Similaridade (ILIKE)",
             indices=[config.Indice("pie_eval_trgm_gin",
                      f"CREATE INDEX pie_eval_trgm_gin ON {t} USING gin ({c} gin_trgm_ops)")],
-            consulta=consulta_ilike),
+            consulta=consulta_ilike,
+            consulta_total=consulta_ilike_total),
         "trgm_gist": config.Cenario(
             id="trgm_gist", nome="Trigrama GiST", busca="Similaridade (ILIKE)",
             indices=[config.Indice("pie_eval_trgm_gist",
                      f"CREATE INDEX pie_eval_trgm_gist ON {t} USING gist ({c} gist_trgm_ops)")],
-            consulta=consulta_ilike),
+            consulta=consulta_ilike,
+            consulta_total=consulta_ilike_total),
     }
     if coluna_vetor:
         v = _ident(coluna_vetor)
@@ -228,6 +243,8 @@ def _rodar_cenario(database: db.Database, cfg: config.Config,
         scenarios.limpar(database, nomes)
         return res
     res.consulta_tempos, res.plano = medir_consulta(database, cfg, cen)
+    if cen.consulta_total:
+        res.total_tempos, res.plano_total = medir_total(database, cfg, cen)
     scenarios.limpar(database, nomes)
     return res
 
@@ -282,6 +299,23 @@ def _passos(res: ResultadoCenario, cen: config.Cenario,
             "desvio_ms": round(q.desvio, 3) if q else None,
             "plano": res.plano,
         }
+        if cen.consulta_total and res.total_tempos:
+            prep_t = ["RESET ALL"]
+            if not cfg.enable_seqscan:
+                prep_t.append("SET enable_seqscan = off")
+            prep_t += list(cen.preparacao_total)
+            tr = res.total_resumo()
+            passos["total"] = {
+                "preparacao": prep_t,
+                "consulta_sql": cen.consulta_total,
+                "explain": f"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)\n{cen.consulta_total}",
+                "aquecimento": cfg.descartar_aquecimento,
+                "n": cfg.repeticoes_consulta,
+                "repeticoes_ms": [round(t, 3) for t in res.total_tempos],
+                "media_ms": round(tr.media, 3) if tr else None,
+                "desvio_ms": round(tr.desvio, 3) if tr else None,
+                "plano": res.plano_total,
+            }
     return passos
 
 
@@ -300,6 +334,10 @@ def _serializar(res: ResultadoCenario, cen: config.Cenario,
     d["disco"] = db.pretty_bytes(res.tamanho_total()) if res.viavel else None
     d["consulta_media_ms"] = round(q.media, 3) if q else None
     d["consulta_desvio_ms"] = round(q.desvio, 3) if q else None
+    tr = res.total_resumo() if res.viavel else None
+    d["total_media_ms"] = round(tr.media, 3) if tr else None
+    d["total_desvio_ms"] = round(tr.desvio, 3) if tr else None
+    d["plano_total"] = res.plano_total
     d["passos"] = _passos(res, cen, cfg)
     return d
 

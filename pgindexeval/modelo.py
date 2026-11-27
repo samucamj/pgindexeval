@@ -30,8 +30,10 @@ class ResultadoCenario:
     situacao: str = VIAVEL
     erro: str | None = None
     indices: list[ResultadoIndice] = field(default_factory=list)
-    consulta_tempos: list[float] = field(default_factory=list)  # ms
+    consulta_tempos: list[float] = field(default_factory=list)  # ms (top-20)
     plano: str | None = None
+    total_tempos: list[float] = field(default_factory=list)      # ms (recuperacao completa)
+    plano_total: str | None = None
 
     @property
     def viavel(self) -> bool:
@@ -54,3 +56,9 @@ class ResultadoCenario:
         if not self.consulta_tempos:
             return None
         return resumir(self.consulta_tempos)
+
+    def total_resumo(self) -> Resumo | None:
+        """Resumo do tempo de recuperacao completa (count(*)), se medida."""
+        if not self.total_tempos:
+            return None
+        return resumir(self.total_tempos)

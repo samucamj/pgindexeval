@@ -31,8 +31,14 @@ class Cenario:
     nome: str
     busca: str                              # descricao da busca (ex.: "FTS: habeas & corpus")
     indices: list[Indice]
-    consulta: str                           # SQL medido com EXPLAIN ANALYZE
+    consulta: str                           # SQL medido com EXPLAIN ANALYZE (top-20)
     preparacao: list[str] = field(default_factory=list)  # SETs antes da consulta
+    # Recuperacao completa (count(*) de todos os correspondentes): segunda
+    # consulta, opcional, que mostra a inversao GIN x GiST da secao 5.2 (no
+    # top-20 o GiST vence pela parada antecipada; na recuperacao completa o GIN
+    # vence por montar o conjunto de candidatos com mais eficiencia).
+    consulta_total: str | None = None
+    preparacao_total: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -101,6 +107,8 @@ def carregar(caminho: str) -> Config:
                 indices=_ler_indices(c, cid),
                 consulta=c["consulta"],
                 preparacao=c.get("preparacao", []),
+                consulta_total=(c.get("consulta_total") or None),
+                preparacao_total=c.get("preparacao_total", []),
             )
         )
 

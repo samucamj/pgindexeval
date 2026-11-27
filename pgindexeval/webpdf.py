@@ -105,6 +105,14 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
         ]))
         return t
 
+    def _cel_tempo(ms: Any, plano: Any) -> Any:
+        """Celula da tabela com o tempo e, abaixo, o plano observado."""
+        if ms is None:
+            return "—"
+        return Paragraph(
+            f"{_fmt(ms, ' ms')}<br/>"
+            f'<font size="7" color="#5b6472">{_xml(plano or "—")}</font>', celula)
+
     el: list[Any] = []
     tipo = "Simulação de carga" if j.get("simulacao") else "Avaliação de indexação"
     el.append(Paragraph(f"pgIndexEval - {tipo}", h1))
@@ -123,12 +131,13 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
     if rec:
         el.append(Paragraph(
             f"<b>Sugestão:</b> implementar <b>{rec['nome']}</b>, com o menor tempo "
-            f"de consulta ({_fmt(rec['consulta_media_ms'],' ms')}), construção "
+            f"no top-20 ({_fmt(rec['consulta_media_ms'],' ms')}), construção "
             f"{_fmt(rec['build_medio_s'],' s')}, disco {rec['disco']}. "
             f"A decisão final deve ponderar, em conjunto, o tempo de consulta, o "
             f"custo de construção e o espaço em disco.", sugest))
 
-    cab = ["Estratégia", "Busca", "Construção", "Disco", "Consulta", "Plano"]
+    cab = ["Estratégia", "Busca", "Construção", "Disco",
+           "Top-20 (LIMIT 20)", "Recuperação (count)"]
     dados = [cab]
     idx_recomendado = None
     for i, c in enumerate(j.get("cenarios", []), start=1):
@@ -147,11 +156,11 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
             Paragraph(c.get("busca", ""), celula),
             _fmt(c.get("build_medio_s"), " s"),
             c.get("disco") or "—",
-            _fmt(c.get("consulta_media_ms"), " ms"),
-            Paragraph(c.get("plano", "") or "—", celula),
+            _cel_tempo(c.get("consulta_media_ms"), c.get("plano")),
+            _cel_tempo(c.get("total_media_ms"), c.get("plano_total")),
         ])
 
-    tabela = Table(dados, colWidths=[38*mm, 30*mm, 24*mm, 20*mm, 24*mm, 30*mm])
+    tabela = Table(dados, colWidths=[34*mm, 26*mm, 22*mm, 18*mm, 37*mm, 37*mm])
     estilo = [
         ("BACKGROUND", (0, 0), (-1, 0), _CAB_BG),
         ("TEXTCOLOR", (0, 0), (-1, 0), _AZUL),
@@ -159,7 +168,7 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
         ("FONTSIZE", (0, 0), (-1, -1), 9),
         ("GRID", (0, 0), (-1, -1), 0.5, _BORDA),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("ALIGN", (2, 1), (4, -1), "RIGHT"),
+        ("ALIGN", (2, 1), (3, -1), "RIGHT"),
         ("TOPPADDING", (0, 0), (-1, -1), 5),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
     ]
@@ -167,6 +176,11 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
         estilo.append(("BACKGROUND", (0, idx_recomendado), (-1, idx_recomendado), _VERDE_BG))
     tabela.setStyle(TableStyle(estilo))
     el.append(tabela)
+    el.append(Paragraph(
+        "Cada célula de tempo traz o <b>plano</b> observado. A <b>recuperação completa</b> "
+        "(count de todos os correspondentes, sem LIMIT) costuma inverter a relação entre GIN "
+        "e GiST: o GiST tende a vencer no top-20 pela parada antecipada no LIMIT, e o GIN na "
+        "recuperação completa por montar o conjunto de candidatos com mais eficiência.", nota))
 
     # ----------------- Passo a passo das medições ----------------- #
     el.append(Paragraph("Passo a passo das medições", secao))
@@ -224,7 +238,7 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
         if prep:
             prep += ";"
         b3: list[Any] = [
-            Paragraph(f"3. Tempo de resposta da consulta: {q.get('n',0)}x "
+            Paragraph(f"3. Tempo de resposta top-20 (LIMIT 20): {q.get('n',0)}x "
                       "(medido pelo servidor)", ettit),
             Paragraph(f"Sessão reiniciada, varredura sequencial desabilitada; "
                       f"{q.get('aquecimento',0)} execução(ões) de aquecimento "
@@ -237,15 +251,37 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
                       f"&middot; Plano: <b>{_xml(q.get('plano') or '—')}</b>", stat)]
         el.append(KeepTogether(b3))
 
-        # 4. exclusao
-        b4: list[Any] = [Paragraph("4. Exclusão e limpeza", ettit),
+        # 4. recuperacao completa (count), apenas nas estrategias de texto
+        tt = p.get("total") or {}
+        prox = 4
+        if tt:
+            prep_t = ";\n".join(tt.get("preparacao", []))
+            if prep_t:
+                prep_t += ";"
+            b_tot: list[Any] = [
+                Paragraph(f"4. Recuperação completa: count(*) de todos os "
+                          f"correspondentes, {tt.get('n',0)}x", ettit),
+                Paragraph("Mesma busca, sem LIMIT, contando todas as linhas "
+                          "correspondentes; o plano não é forçado (o otimizador "
+                          "escolhe). É a medição que inverte a relação entre GIN e "
+                          "GiST em relação ao top-20.", etdesc),
+                _code(prep_t + "\n\n" + (tt.get("explain", "") or "") + ";"),
+                _reps("Execução", tt.get("repeticoes_ms", []), " ms"),
+                Paragraph(f"Média = <b>{_fmt(tt.get('media_ms'),' ms')}</b> &middot; desvio "
+                          f"amostral (n&minus;1) = <b>{_fmt(tt.get('desvio_ms'),' ms')}</b> "
+                          f"&middot; Plano: <b>{_xml(tt.get('plano') or '—')}</b>", stat)]
+            el.append(KeepTogether(b_tot))
+            prox = 5
+
+        # exclusao (numeração depende de haver recuperação completa)
+        b4: list[Any] = [Paragraph(f"{prox}. Exclusão e limpeza", ettit),
                          Paragraph("O índice de teste é removido; nada permanece na base.", etdesc),
                          _code((cr.get("drop_ddl") or "") + ";")]
         el.append(KeepTogether(b4))
 
     el.append(Spacer(1, 6))
     el.append(Paragraph(
-        "Verde = índice recomendado (menor tempo de consulta). Os valores dependem "
+        "Verde = índice recomendado (menor tempo no top-20). Os valores dependem "
         "do ambiente de medição e constituem uma <b>sugestão</b> de apoio à decisão. "
         "pgIndexEval &middot; Produto Técnico-Tecnológico &middot; MGTI/UCB.", nota))
 
