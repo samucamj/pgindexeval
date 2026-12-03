@@ -338,33 +338,50 @@ function passosBloco(c){
   const q=p.consulta||{};
   const prep=(q.preparacao||[]).map(s=>s+";").join("\n");
   const et3=`<div class="etapa"><div class="et-num">3</div><div class="et-corpo">
-    <div class="et-tit">Tempo de resposta top-20 (LIMIT 20): ${q.n||0}x, medido pelo servidor</div>
+    <div class="et-tit">Tempo de resposta da consulta (LIMIT 20): ${q.n||0}x, medido pelo servidor</div>
     <div class="et-desc">A sessão é reiniciada e a varredura sequencial é desabilitada para forçar o índice.
       Descarta-se ${q.aquecimento||0} execução(ões) de aquecimento; as demais são medidas pelo
       <b>Execution Time</b> do EXPLAIN (ANALYZE).</div>
     <pre class="sql">${sqlFmt(prep+"\n\n"+(q.explain||"")+";")}</pre>`+
     miniTabela("Execução",q.repeticoes_ms||[]," ms")+
     `<div class="statline">Média = <b>${fmt(q.media_ms," ms")}</b> &nbsp;·&nbsp; desvio-padrão amostral (n−1) = <b>${fmt(q.desvio_ms," ms")}</b>
-      &nbsp;·&nbsp; Plano observado: <span class="plano">${esc(q.plano||"—")}</span></div>
-    </div></div>`;
+      &nbsp;·&nbsp; Plano observado: <span class="plano">${esc(q.plano||"—")}</span></div>`+
+    ((p.rank)?`<div class="et-desc" style="margin-top:8px">A consulta com LIMIT, sem ORDER BY, devolve vinte documentos que satisfazem o
+      predicado, e não os vinte mais relevantes. Para comparação, a mesma busca <b>ordenada por relevância</b> (ts_rank)
+      levou <b>${fmt(p.rank.media_ms," ms")}</b> (plano ${esc(p.rank.plano||"—")}), muito mais que a consulta limitada,
+      por precisar ordenar todas as correspondências e não ser acelerada pelo índice.</div>`:"")+
+    `</div></div>`;
   // Etapa recuperação completa (opcional, só nas estratégias de texto)
   const tt=p.total;
   let etT="";
   if(tt){
     const prepT=(tt.preparacao||[]).map(s=>s+";").join("\n");
     etT=`<div class="etapa"><div class="et-num">4</div><div class="et-corpo">
-      <div class="et-tit">Recuperação completa: count(*) de todos os correspondentes, ${tt.n||0}x</div>
+      <div class="et-tit">Contagem integral das correspondências: count(*) de todos os correspondentes, ${tt.n||0}x</div>
       <div class="et-desc">Mesma busca, sem LIMIT, contando todas as linhas correspondentes. Aqui o
         índice sequencial continua desabilitado, mas o plano não é forçado: o otimizador escolhe
-        livremente. É a medição que inverte a relação entre GIN e GiST em relação ao top-20.</div>
+        livremente. É a medição que inverte a relação entre GIN e GiST em relação à consulta limitada.</div>
       <pre class="sql">${sqlFmt(prepT+"\n\n"+(tt.explain||"")+";")}</pre>`+
       miniTabela("Execução",tt.repeticoes_ms||[]," ms")+
       `<div class="statline">Média = <b>${fmt(tt.media_ms," ms")}</b> &nbsp;·&nbsp; desvio-padrão amostral (n−1) = <b>${fmt(tt.desvio_ms," ms")}</b>
         &nbsp;·&nbsp; Plano observado: <span class="plano">${esc(tt.plano||"—")}</span></div>
       </div></div>`;
   }
-  // Etapa final - excluir (numeração depende de haver recuperação completa)
-  const numLimp=tt?5:4;
+  // Etapa qualidade (só IVFFlat): recall ante a busca exata
+  const rc=p.recall;
+  let etR="";
+  if(rc){
+    etR=`<div class="etapa"><div class="et-num">4</div><div class="et-corpo">
+      <div class="et-tit">Qualidade da busca aproximada: recall ante a busca exata (${rc.n||0} consultas, probes = ${rc.probes})</div>
+      <div class="et-desc">Para cada vetor de consulta, compara-se o conjunto dos vizinhos devolvidos pelo IVFFlat
+        com o da busca exata (varredura completa por distância de cosseno). O recall é a fração de vizinhos
+        coincidentes; 100% indica coincidência total. É a mesma métrica do Capítulo 5 da dissertação.</div>
+      <div class="statline">recall@10 = <b>${fmt(rc.k10_media,"%")}</b> &nbsp;·&nbsp; desvio = <b>${fmt(rc.k10_desvio,"%")}</b>
+        &nbsp;&nbsp;|&nbsp;&nbsp; recall@20 = <b>${fmt(rc.k20_media,"%")}</b> &nbsp;·&nbsp; desvio = <b>${fmt(rc.k20_desvio,"%")}</b></div>
+      </div></div>`;
+  }
+  // Etapa final - excluir (numeração depende de haver recuperação completa ou recall)
+  const numLimp=(tt||rc)?5:4;
   const et4=`<div class="etapa"><div class="et-num limp">${numLimp}</div><div class="et-corpo">
     <div class="et-tit">Exclusão e limpeza</div>
     <div class="et-desc">Ao final, o índice de teste é removido; nenhum objeto permanece na base.</div>
@@ -373,7 +390,7 @@ function passosBloco(c){
   const tag=c.recomendado?'<span class="tag">recomendado</span>'
            :(c.semantica?'<span class="tag sem">semântica</span>':'');
   return `<details class="estr" open><summary class="${c.recomendado?'rec':''}">${c.nome} ${tag}</summary>
-    <div class="etapas">${et1}${et2}${et3}${etT}${et4}</div></details>`;
+    <div class="etapas">${et1}${et2}${et3}${etT}${etR}${et4}</div></details>`;
 }
 function passosSecao(j){
   if(!j.cenarios||!j.cenarios.length) return "";
@@ -405,28 +422,42 @@ function tabelaResultados(j){
   const temSem=j.cenarios.some(c=>c.semantica && c.situacao=="viavel");
   const notaSem=temSem?`<div class="msg">A linha <b>semântica</b> (IVFFlat / vetor) responde a outra
      pergunta e <b>não</b> é comparada com as de texto no destaque em verde.</div>`:"";
+  const cRec=j.cenarios.find(c=>c.semantica && c.recall && c.recall.k10);
+  const notaRecall=cRec?`<div class="aviso" style="background:#eef3f9;border-color:var(--azul2)">
+     <b>Qualidade da busca aproximada (IVFFlat):</b> recall@10 = <b>${fmt(cRec.recall.k10.media*100,"%")}</b>,
+     recall@20 = <b>${fmt(cRec.recall.k20.media*100,"%")}</b>, sobre ${cRec.recall.n} consultas
+     (probes = ${cRec.recall.probes}), ante a busca exata. Mede quanto dos vizinhos exatos o índice
+     aproximado recupera (100% = idêntico à busca exata).</div>`:"";
+  const notaCobertura=(j.vetor_pct!=null && j.coluna_vetor)?`<div class="aviso" style="background:#fff7ed;border-color:#d97706">
+     <b>Governança da cobertura:</b> ${(j.vetor_total||0).toLocaleString("pt-BR")} de ${j.linhas.toLocaleString("pt-BR")} linhas
+     (<b>${fmt(j.vetor_pct,"%")}</b>) possuem vetor. A busca semântica só enxerga essa fração; as linhas sem vetor
+     permanecem invisíveis a ela, um risco de visibilidade a administrar ao ampliar a cobertura de forma planejada.</div>`:"";
   const rec=j.cenarios.find(c=>c.recomendado);
   const titulo=j.simulacao
     ? `Simulação: ${j.tabela}.${j.coluna} (x${j.multiplicador} &rarr; ${j.linhas.toLocaleString("pt-BR")} linhas)`
     : `Avaliação: ${j.tabela}.${j.coluna} (${j.linhas.toLocaleString("pt-BR")} linhas)`;
   const sugestao=rec
     ? `<div class="aviso" style="background:var(--verde-bg);border-color:var(--verde)">
-         <b>Sugestão:</b> implementar <b>${rec.nome}</b>, com o menor tempo de consulta
+         <b>Sugestão (pelo menor tempo de consulta):</b> implementar <b>${rec.nome}</b>
          (${fmt(rec.consulta_media_ms," ms")}), construção ${fmt(rec.build_medio_s," s")}, disco ${rec.disco}.
-         A decisão final deve ponderar consulta, construção e espaço em disco.</div>`
+         A escolha, porém, é uma <b>decisão multicritério</b>: pondere o tempo de consulta, o custo de construção,
+         o espaço em disco, a qualidade da busca aproximada (recall) e a cobertura vetorial, além do custo de
+         ciclo de vida (preparação, geração de vetores, armazenamento e manutenção).</div>`
     : `<div class="aviso">Nenhuma estratégia viável para destacar.</div>`;
   return `<h2>${titulo}</h2>
     <div class="msg">Servidor: ${j.versao} · termo: "${j.termo}" · ${j.simulacao?"dados simulados":"dados reais"}</div>
     ${sugestao}
     <table><thead><tr><th>Estratégia</th><th>Busca</th><th>Construção</th>
-      <th>Disco</th><th>Top-20 (LIMIT 20)</th><th>Recuperação completa (count)</th></tr></thead>
+      <th>Disco</th><th>Consulta (LIMIT 20)</th><th>Contagem integral (count)</th></tr></thead>
       <tbody>${linhas}</tbody></table>
-    <div class="msg">Verde = índice recomendado pelo menor tempo de <b>top-20</b>. Cada célula de tempo traz o
-      <b>plano</b> observado. A <b>recuperação completa</b> (count de todos os correspondentes, sem LIMIT)
-      costuma inverter a relação entre GIN e GiST: o GiST tende a vencer no top-20 pela parada antecipada,
-      e o GIN na recuperação completa por montar o conjunto de candidatos com mais eficiência. Os valores
+    <div class="msg">Verde = índice recomendado pelo menor tempo de <b>consulta</b>. Cada célula de tempo traz o
+      <b>plano</b> observado. A <b>contagem integral das correspondências</b> (count de todos os correspondentes, sem LIMIT)
+      costuma inverter a relação entre GIN e GiST: o GiST tende a vencer na consulta limitada pela parada antecipada,
+      e o GIN na contagem integral por montar o conjunto de candidatos com mais eficiência. Os valores
       dependem do ambiente e constituem uma <b>sugestão</b>.</div>
     ${notaSem}
+    ${notaRecall}
+    ${notaCobertura}
     ${passosSecao(j)}
     <button class="acao sec" onclick="baixarPdf()" style="margin-top:14px">Exportar relatório em PDF</button>`;
 }

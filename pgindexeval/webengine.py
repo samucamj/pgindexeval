@@ -16,9 +16,9 @@ from typing import Any
 
 import psycopg
 
-from . import config, db, scenarios
+from . import config, db, scenarios, recall
 from .modelo import INVIAVEL, ResultadoCenario, ResultadoIndice
-from .runner import medir_consulta, medir_total
+from .runner import medir_consulta, medir_total, medir_rank
 from .scenarios import medir_build
 
 # Catalogo de estrategias de indexacao de texto oferecidas ao gestor.
@@ -172,6 +172,15 @@ def construir_cenarios(
     consulta_ilike_total = (
         f"SELECT count(*) FROM {t} WHERE {c} ILIKE '%{termo_sql}%'"
     )
+    # Consulta ordenada por relevancia (ts_rank): produz de fato os 20 mais
+    # relevantes, em contraste com a consulta limitada (LIMIT sem ORDER BY).
+    # Nao e acelerada por indice; evidencia o custo do ranqueamento (secao 5.3).
+    consulta_fts_rank = (
+        f"SELECT ctid FROM {t} "
+        f"WHERE {expr_fts} @@ plainto_tsquery('portuguese', '{termo_sql}') "
+        f"ORDER BY ts_rank({expr_fts}, plainto_tsquery('portuguese', '{termo_sql}')) "
+        f"DESC LIMIT 20"
+    )
     defs = {
         # Forcamento de plano por cenario (como em comandos_4_4.sql da
         # dissertacao): sem isso, havendo outro indice de texto na coluna
@@ -185,14 +194,16 @@ def construir_cenarios(
                      f"CREATE INDEX pie_eval_fts_gin ON {t} USING gin ({expr_fts})")],
             consulta=consulta_fts,
             preparacao=["SET enable_indexscan = off"],
-            consulta_total=consulta_fts_total),
+            consulta_total=consulta_fts_total,
+            consulta_rank=consulta_fts_rank),
         "fts_gist": config.Cenario(
             id="fts_gist", nome="FTS GiST", busca="Full-Text Search",
             indices=[config.Indice("pie_eval_fts_gist",
                      f"CREATE INDEX pie_eval_fts_gist ON {t} USING gist ({expr_fts})")],
             consulta=consulta_fts,
             preparacao=["SET enable_bitmapscan = off"],
-            consulta_total=consulta_fts_total),
+            consulta_total=consulta_fts_total,
+            consulta_rank=consulta_fts_rank),
         "trgm_gin": config.Cenario(
             id="trgm_gin", nome="Trigrama GIN", busca="Similaridade (ILIKE)",
             indices=[config.Indice("pie_eval_trgm_gin",
@@ -222,7 +233,8 @@ def construir_cenarios(
                 f"CREATE INDEX pie_eval_ivfflat ON {t} "
                 f"USING ivfflat ({v} vector_cosine_ops) WITH (lists = 100)")],
             consulta=consulta_vec,
-            preparacao=["SET ivfflat.probes = 10"])
+            preparacao=["SET ivfflat.probes = 10"],
+            recall_tabela=t, recall_coluna=v, recall_probes=10)
     return [defs[e] for e in estrategias if e in defs]
 
 
@@ -245,6 +257,16 @@ def _rodar_cenario(database: db.Database, cfg: config.Config,
     res.consulta_tempos, res.plano = medir_consulta(database, cfg, cen)
     if cen.consulta_total:
         res.total_tempos, res.plano_total = medir_total(database, cfg, cen)
+    if cen.consulta_rank:
+        res.rank_tempos, res.plano_rank = medir_rank(database, cfg, cen)
+    # Qualidade da busca aproximada (so IVFFlat): recall ante a busca exata.
+    if cen.id == "ivfflat" and cen.recall_tabela:
+        try:
+            res.recall = recall.medir_recall(
+                database, cen.recall_tabela, cen.recall_coluna,
+                cen.recall_probes or 10, n_consultas=cfg.recall_n)
+        except psycopg.Error:
+            res.recall = None
     scenarios.limpar(database, nomes)
     return res
 
@@ -316,6 +338,34 @@ def _passos(res: ResultadoCenario, cen: config.Cenario,
                 "desvio_ms": round(tr.desvio, 3) if tr else None,
                 "plano": res.plano_total,
             }
+        if cen.consulta_rank and res.rank_tempos:
+            prep_r = ["RESET ALL"]
+            if not cfg.enable_seqscan:
+                prep_r.append("SET enable_seqscan = off")
+            prep_r += list(cen.preparacao)
+            rk = res.rank_resumo()
+            passos["rank"] = {
+                "preparacao": prep_r,
+                "consulta_sql": cen.consulta_rank,
+                "explain": f"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)\n{cen.consulta_rank}",
+                "aquecimento": cfg.descartar_aquecimento,
+                "n": cfg.repeticoes_consulta,
+                "repeticoes_ms": [round(t, 3) for t in res.rank_tempos],
+                "media_ms": round(rk.media, 3) if rk else None,
+                "desvio_ms": round(rk.desvio, 3) if rk else None,
+                "plano": res.plano_rank,
+            }
+        if res.recall:
+            rc = res.recall
+            def _pc(d):
+                return (round(d["media"] * 100, 2), round(d["desvio"] * 100, 2)) if d else (None, None)
+            m10, s10 = _pc(rc.get("k10"))
+            m20, s20 = _pc(rc.get("k20"))
+            passos["recall"] = {
+                "n": rc.get("n"), "probes": rc.get("probes"),
+                "k10_media": m10, "k10_desvio": s10,
+                "k20_media": m20, "k20_desvio": s20,
+            }
     return passos
 
 
@@ -338,6 +388,11 @@ def _serializar(res: ResultadoCenario, cen: config.Cenario,
     d["total_media_ms"] = round(tr.media, 3) if tr else None
     d["total_desvio_ms"] = round(tr.desvio, 3) if tr else None
     d["plano_total"] = res.plano_total
+    rk = res.rank_resumo() if res.viavel else None
+    d["rank_media_ms"] = round(rk.media, 3) if rk else None
+    d["rank_desvio_ms"] = round(rk.desvio, 3) if rk else None
+    d["plano_rank"] = res.plano_rank
+    d["recall"] = res.recall
     d["passos"] = _passos(res, cen, cfg)
     return d
 
@@ -433,8 +488,19 @@ def avaliar(params: dict[str, Any]) -> dict[str, Any]:
     reps_consulta = max(2, int(params.get("repeticoes_consulta", 5)))
     conexao = _conexao(params)
 
+    vetor_total = None
+    vetor_pct = None
     with db.Database(conexao) as database:
         linhas = _contar_linhas(database, tabela)
+        if coluna_vetor:
+            assert database.conn is not None
+            with database.conn.cursor() as cur:
+                cur.execute(f"SELECT count(*) FROM {_ident(tabela)} "
+                            f"WHERE {_ident(coluna_vetor)} IS NOT NULL")
+                row = cur.fetchone()
+                vetor_total = int(row[0]) if row else 0
+            if linhas:
+                vetor_pct = round(100.0 * vetor_total / linhas, 2)
 
     cenarios = construir_cenarios(
         tabela, coluna, termo, estrategias, coluna_vetor, coluna_tsv)
@@ -444,6 +510,7 @@ def avaliar(params: dict[str, Any]) -> dict[str, Any]:
         "tabela": tabela, "coluna": coluna, "coluna_vetor": coluna_vetor,
         "coluna_tsv": coluna_tsv,
         "termo": termo, "linhas": linhas,
+        "vetor_total": vetor_total, "vetor_pct": vetor_pct,
         "cenarios": dados, "recomendado": recomendado, "simulacao": False,
     }
 

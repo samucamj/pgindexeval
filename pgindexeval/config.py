@@ -39,6 +39,15 @@ class Cenario:
     # vence por montar o conjunto de candidatos com mais eficiencia).
     consulta_total: str | None = None
     preparacao_total: list[str] = field(default_factory=list)
+    # Recall da busca aproximada (so para o IVFFlat): compara o conjunto top-k do
+    # indice com o da busca exata (varredura completa), medindo a fidelidade da
+    # aproximacao. Preenchido apenas no cenario vetorial.
+    recall_tabela: str | None = None
+    recall_coluna: str | None = None
+    recall_probes: int | None = None
+    # Consulta ordenada por relevancia (ts_rank), so no FTS: evidencia o custo de
+    # produzir de fato os k mais relevantes, em contraste com a consulta limitada.
+    consulta_rank: str | None = None
 
 
 @dataclass
@@ -49,6 +58,7 @@ class Config:
     repeticoes_build: int = 3
     descartar_aquecimento: int = 1
     enable_seqscan: bool = False            # False => "SET enable_seqscan = off"
+    recall_n: int = 50                      # consultas de amostra p/ o recall do IVFFlat
     saida: str = "resultados"
 
 

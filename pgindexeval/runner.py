@@ -67,3 +67,10 @@ def medir_total(db: Database, cfg: Config, cenario: Cenario) -> tuple[list[float
     if not cenario.consulta_total:
         return [], "?"
     return _medir_sql(db, cfg, cenario.consulta_total, cenario.preparacao_total)
+
+
+def medir_rank(db: Database, cfg: Config, cenario: Cenario) -> tuple[list[float], str]:
+    """Devolve (tempos_ms, plano) para a consulta ordenada por ts_rank (FTS)."""
+    if not cenario.consulta_rank:
+        return [], "?"
+    return _medir_sql(db, cfg, cenario.consulta_rank, cenario.preparacao)

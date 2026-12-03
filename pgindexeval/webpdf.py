@@ -130,14 +130,21 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
     rec = next((c for c in j.get("cenarios", []) if c.get("recomendado")), None)
     if rec:
         el.append(Paragraph(
-            f"<b>Sugestão:</b> implementar <b>{rec['nome']}</b>, com o menor tempo "
-            f"no top-20 ({_fmt(rec['consulta_media_ms'],' ms')}), construção "
-            f"{_fmt(rec['build_medio_s'],' s')}, disco {rec['disco']}. "
-            f"A decisão final deve ponderar, em conjunto, o tempo de consulta, o "
-            f"custo de construção e o espaço em disco.", sugest))
+            f"<b>Sugestão (pelo menor tempo de consulta):</b> implementar <b>{rec['nome']}</b> "
+            f"({_fmt(rec['consulta_media_ms'],' ms')}), construção {_fmt(rec['build_medio_s'],' s')}, "
+            f"disco {rec['disco']}. A escolha, porém, é uma <b>decisão multicritério</b>: pondere o "
+            f"tempo de consulta, o custo de construção, o espaço em disco, a qualidade da busca "
+            f"aproximada (recall) e a cobertura vetorial, além do custo de ciclo de vida "
+            f"(preparação, geração de vetores, armazenamento e manutenção).", sugest))
+    if j.get("vetor_pct") is not None and j.get("coluna_vetor"):
+        el.append(Paragraph(
+            f"<b>Governança da cobertura:</b> {_br(j.get('vetor_total') or 0)} de "
+            f"{_br(linhas or 0)} linhas ({_fmt(j.get('vetor_pct'),'%')}) possuem vetor; a busca "
+            f"semântica só enxerga essa fração, e as linhas sem vetor permanecem invisíveis a ela.",
+            nota))
 
     cab = ["Estratégia", "Busca", "Construção", "Disco",
-           "Top-20 (LIMIT 20)", "Recuperação (count)"]
+           "Consulta (LIMIT 20)", "Contagem integral (count)"]
     dados = [cab]
     idx_recomendado = None
     for i, c in enumerate(j.get("cenarios", []), start=1):
@@ -177,10 +184,10 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
     tabela.setStyle(TableStyle(estilo))
     el.append(tabela)
     el.append(Paragraph(
-        "Cada célula de tempo traz o <b>plano</b> observado. A <b>recuperação completa</b> "
+        "Cada célula de tempo traz o <b>plano</b> observado. A <b>contagem integral das correspondências</b> "
         "(count de todos os correspondentes, sem LIMIT) costuma inverter a relação entre GIN "
-        "e GiST: o GiST tende a vencer no top-20 pela parada antecipada no LIMIT, e o GIN na "
-        "recuperação completa por montar o conjunto de candidatos com mais eficiência.", nota))
+        "e GiST: o GiST tende a vencer na consulta limitada pela parada antecipada no LIMIT, e o GIN na "
+        "contagem integral por montar o conjunto de candidatos com mais eficiência.", nota))
 
     # ----------------- Passo a passo das medições ----------------- #
     el.append(Paragraph("Passo a passo das medições", secao))
@@ -238,7 +245,7 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
         if prep:
             prep += ";"
         b3: list[Any] = [
-            Paragraph(f"3. Tempo de resposta top-20 (LIMIT 20): {q.get('n',0)}x "
+            Paragraph(f"3. Tempo de resposta da consulta (LIMIT 20): {q.get('n',0)}x "
                       "(medido pelo servidor)", ettit),
             Paragraph(f"Sessão reiniciada, varredura sequencial desabilitada; "
                       f"{q.get('aquecimento',0)} execução(ões) de aquecimento "
@@ -251,6 +258,25 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
                       f"&middot; Plano: <b>{_xml(q.get('plano') or '—')}</b>", stat)]
         el.append(KeepTogether(b3))
 
+        # 3b. ordenada por ts_rank (apenas FTS): custo do ranqueamento
+        rk = p.get("rank")
+        if rk:
+            prep_r = ";\n".join(rk.get("preparacao", []))
+            if prep_r:
+                prep_r += ";"
+            b_rk: list[Any] = [
+                Paragraph("Ordenação por relevância (ts_rank): a mesma busca, produzindo de "
+                          "fato os 20 mais relevantes", ettit),
+                Paragraph("A consulta com LIMIT, sem ORDER BY, devolve vinte documentos que "
+                          "satisfazem o predicado, e não os mais relevantes. Ordenar por ts_rank "
+                          "exige ordenar todas as correspondências e não é acelerado pelo índice, "
+                          "o que eleva bastante o tempo.", etdesc),
+                _code(prep_r + "\n\n" + (rk.get("explain", "") or "") + ";"),
+                Paragraph(f"Média = <b>{_fmt(rk.get('media_ms'),' ms')}</b> &middot; desvio "
+                          f"amostral (n&minus;1) = <b>{_fmt(rk.get('desvio_ms'),' ms')}</b> "
+                          f"&middot; Plano: <b>{_xml(rk.get('plano') or '—')}</b>", stat)]
+            el.append(KeepTogether(b_rk))
+
         # 4. recuperacao completa (count), apenas nas estrategias de texto
         tt = p.get("total") or {}
         prox = 4
@@ -259,12 +285,12 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
             if prep_t:
                 prep_t += ";"
             b_tot: list[Any] = [
-                Paragraph(f"4. Recuperação completa: count(*) de todos os "
+                Paragraph(f"4. Contagem integral das correspondências: count(*) de todos os "
                           f"correspondentes, {tt.get('n',0)}x", ettit),
                 Paragraph("Mesma busca, sem LIMIT, contando todas as linhas "
                           "correspondentes; o plano não é forçado (o otimizador "
                           "escolhe). É a medição que inverte a relação entre GIN e "
-                          "GiST em relação ao top-20.", etdesc),
+                          "GiST em relação à consulta limitada.", etdesc),
                 _code(prep_t + "\n\n" + (tt.get("explain", "") or "") + ";"),
                 _reps("Execução", tt.get("repeticoes_ms", []), " ms"),
                 Paragraph(f"Média = <b>{_fmt(tt.get('media_ms'),' ms')}</b> &middot; desvio "
@@ -273,7 +299,25 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
             el.append(KeepTogether(b_tot))
             prox = 5
 
-        # exclusao (numeração depende de haver recuperação completa)
+        # 4. qualidade (recall), apenas no IVFFlat
+        rc = p.get("recall")
+        if rc:
+            b_rec: list[Any] = [
+                Paragraph(f"4. Qualidade da busca aproximada: recall ante a busca exata "
+                          f"({rc.get('n',0)} consultas, probes = {rc.get('probes')})", ettit),
+                Paragraph("Para cada vetor de consulta, compara-se o conjunto dos vizinhos "
+                          "devolvidos pelo IVFFlat com o da busca exata (varredura completa por "
+                          "distância de cosseno); o recall é a fração de vizinhos coincidentes "
+                          "(100% = idêntico à busca exata). Mesma métrica do Capítulo 5 da "
+                          "dissertação.", etdesc),
+                Paragraph(f"recall@10 = <b>{_fmt(rc.get('k10_media'),'%')}</b> &middot; desvio "
+                          f"{_fmt(rc.get('k10_desvio'),'%')} &middot; recall@20 = "
+                          f"<b>{_fmt(rc.get('k20_media'),'%')}</b> &middot; desvio "
+                          f"{_fmt(rc.get('k20_desvio'),'%')}", stat)]
+            el.append(KeepTogether(b_rec))
+            prox = 5
+
+        # exclusao (numeração depende de haver recuperação completa ou recall)
         b4: list[Any] = [Paragraph(f"{prox}. Exclusão e limpeza", ettit),
                          Paragraph("O índice de teste é removido; nada permanece na base.", etdesc),
                          _code((cr.get("drop_ddl") or "") + ";")]
@@ -281,7 +325,7 @@ def gerar_pdf(j: dict[str, Any]) -> bytes:
 
     el.append(Spacer(1, 6))
     el.append(Paragraph(
-        "Verde = índice recomendado (menor tempo no top-20). Os valores dependem "
+        "Verde = índice recomendado (menor tempo de consulta). Os valores dependem "
         "do ambiente de medição e constituem uma <b>sugestão</b> de apoio à decisão. "
         "pgIndexEval &middot; Produto Técnico-Tecnológico &middot; MGTI/UCB.", nota))
 

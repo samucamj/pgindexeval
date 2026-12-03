@@ -34,6 +34,9 @@ class ResultadoCenario:
     plano: str | None = None
     total_tempos: list[float] = field(default_factory=list)      # ms (recuperacao completa)
     plano_total: str | None = None
+    recall: dict | None = None  # {"n","probes","k10":{media,desvio},"k20":{...}} (so ivfflat)
+    rank_tempos: list[float] = field(default_factory=list)  # ms (consulta ordenada por ts_rank)
+    plano_rank: str | None = None
 
     @property
     def viavel(self) -> bool:
@@ -62,3 +65,9 @@ class ResultadoCenario:
         if not self.total_tempos:
             return None
         return resumir(self.total_tempos)
+
+    def rank_resumo(self) -> Resumo | None:
+        """Resumo do tempo da consulta ordenada por ts_rank, se medida."""
+        if not self.rank_tempos:
+            return None
+        return resumir(self.rank_tempos)
